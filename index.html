@@ -163,6 +163,28 @@ function getDeviceId() {
   return id;
 }
 const DEVICE_ID = getDeviceId();
+// 주소창에 ?admin=비밀번호 가 있을 때만 관리자 모드 활성화
+const ADMIN_KEY = new URLSearchParams(location.search).get('admin') || '';
+const IS_ADMIN = ADMIN_KEY.length > 0;
+
+async function deleteStory(id) {
+  if (!confirm('정말 이 사연을 삭제할까요?')) return;
+
+  const { data, error } = await db.rpc('delete_story', {
+    p_story_id: id,
+    p_admin_key: ADMIN_KEY
+  });
+
+  if (error) {
+    alert('삭제 오류: ' + error.message);
+    return;
+  }
+  if (!data.ok) {
+    alert('관리자 비밀번호가 맞지 않습니다.');
+    return;
+  }
+  fetchStories();
+}
     const TAG_META = {
       story: { label: '오늘의 썰', cls: 'tag-story' },
       work: { label: '직장·알바', cls: 'tag-work' },
@@ -262,7 +284,8 @@ async function castVote(id, type) {
       document.getElementById('postCount').textContent = `총 ${list.length}개 사연`;
       document.getElementById('storyList').innerHTML = list.length ? list.map((s, idx) => {
         const m = TAG_META[s.tag] || TAG_META.story, my = voteMap[s.id], sc = s.ups - s.downs, first = idx === 0 && currentFilter === 'all';
-        return `<article class="card ${first?'first-place':''}"><div class="rank-col">${first?'<div class="crown">👑</div>':''}<div class="rank-num">${idx+1}</div></div><div class="content"><div class="meta"><span class="tag-badge ${m.cls}">${m.label}</span><span class="author">${s.author}</span></div><p class="story">${s.text}</p>${s.image_url?`<img class="story-img" src="${s.image_url}" alt="사진"/>`:''}<div class="card-foot"><span class="time">${formatAgo(s.created_at)}</span><span class="score-pill">총점 ${sc>0?'+'+sc:sc}</span></div></div><div class="vote-group"><button class="vote-btn up ${my==='up'?'voted':''}" onclick="castVote(${s.id},'up')">▲ ${s.ups}</button><button class="vote-btn down ${my==='down'?'voted':''}" onclick="castVote(${s.id},'down')">▼ ${s.downs}</button></div></article>`;
+        return `<article class="card ${first?'first-place':''}"><div class="rank-col">${first?'<div class="crown">👑</div>':''}<div class="rank-num">${idx+1}</div></div><div class="content"><div class="meta"><span class="tag-badge ${m.cls}">${m.label}</span><span class="author">${s.author}</span></div><p class="story">${s.text}</p>${s.image_url?`<img class="story-img" src="${s.image_url}" alt="사진"/>`:''}<div class="card-foot"><span class="time">${formatAgo(s.created_at)}</span><span class="score-pill">총점 ${sc>0?'+'+sc:sc}</span></div></div><div class="vote-group"><button class="vote-btn up ${my==='up'?'voted':''}" onclick="castVote(${s.id},'up')">▲ ${s.ups}</button><button class="vote-btn down ${my==='down'?'voted':''}" onclick="castVote(${s.id},'down')">▼ ${s.downs}</button> ${IS_ADMIN ? `<button onclick="deleteStory(${s.id})" style="margin-left:8px;padding:4px 8px;background:#ef4444;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:12px;">삭제</button>` : ''} </div> </article>
+`;
       }).join('') : `<div class="empty">아직 사연이 없어요.</div>`;
     }
     function updateTimer() {
