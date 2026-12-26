@@ -153,6 +153,16 @@
     // ▲▲▲ 여기까지 ▲▲▲
 
     const db = window.supabase.createClient(SUPABASE_URL.trim(), SUPABASE_KEY.trim());
+// 방문자별 고유 기기 ID 생성 (없으면 새로 만들어 브라우저에 저장)
+function getDeviceId() {
+  let id = localStorage.getItem('ww_device_id');
+  if (!id) {
+    id = 'dev_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+    localStorage.setItem('ww_device_id', id);
+  }
+  return id;
+}
+const DEVICE_ID = getDeviceId();
     const TAG_META = {
       story: { label: '오늘의 썰', cls: 'tag-story' },
       work: { label: '직장·알바', cls: 'tag-work' },
@@ -200,15 +210,24 @@
       reader.readAsDataURL(file);
     }
     function clearPhoto() { pendingBlob = null; document.getElementById('photoInput').value = ''; document.getElementById('previewWrap').classList.remove('show'); }
-    async function castVote(id, type) {
-      const t = stories.find(s => s.id === id); if (!t) return;
-      const prev = voteMap[id];
-      let ups = t.ups, downs = t.downs;
-      if (prev === type) { type === 'up' ? ups = Math.max(0, ups-1) : downs = Math.max(0, downs-1); delete voteMap[id]; }
-      else { if (prev==='up') ups=Math.max(0,ups-1); if (prev==='down') downs=Math.max(0,downs-1); type==='up'?ups++:downs++; voteMap[id]=type; }
-      t.ups = ups; t.downs = downs; localStorage.setItem('wwt_votes_live', JSON.stringify(voteMap)); render();
-      await db.from('stories').update({ ups, downs }).eq('id', id);
-    }
+  async function castVote(id, type) {
+  const { data, error } = await db.rpc('cast_vote', {
+    p_story_id: id,
+    p_device_id: DEVICE_ID,
+    p_vote_type: type
+  });
+
+  if (error) {
+    alert('투표 중 오류가 발생했습니다: ' + error.message);
+    return;
+  }
+  if (!data.ok && data.reason === 'already_voted') {
+    alert('이미 이 사연에 투표하셨습니다!');
+    return;
+  }
+  // 성공 시 최신 목록 다시 불러오기
+  fetchStories();
+}
     async function submitStory(e) {
       e.preventDefault();
       if (hasPostedToday()) return alert('하루에 1번만 올릴 수 있어요!');
