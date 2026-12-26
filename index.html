@@ -210,7 +210,13 @@ const DEVICE_ID = getDeviceId();
       reader.readAsDataURL(file);
     }
     function clearPhoto() { pendingBlob = null; document.getElementById('photoInput').value = ''; document.getElementById('previewWrap').classList.remove('show'); }
-  async function castVote(id, type) {
+async function castVote(id, type) {
+  // 이미 투표한 글이면 서버에 물어보지도 않고 바로 차단
+  if (voteMap[id]) {
+    alert('이미 이 사연에 투표하셨습니다!');
+    return;
+  }
+
   const { data, error } = await db.rpc('cast_vote', {
     p_story_id: id,
     p_device_id: DEVICE_ID,
@@ -225,6 +231,11 @@ const DEVICE_ID = getDeviceId();
     alert('이미 이 사연에 투표하셨습니다!');
     return;
   }
+
+  // 투표 완료 표시 저장 (버튼 색 유지 및 재클릭 방지)
+  voteMap[id] = type;
+  localStorage.setItem('wwt_votes_live', JSON.stringify(voteMap));
+
   // 성공 시 최신 목록 다시 불러오기
   fetchStories();
 }
