@@ -84,6 +84,91 @@
     .btn-cancel { flex: 1; padding: 13px; border: 1px solid #d1d6db; background: #fff; border-radius: 12px; font-size: 14px; font-weight: 700; cursor: pointer; }
     .btn-save { flex: 2; padding: 13px; border: none; background: var(--up); color: #fff; border-radius: 12px; font-size: 14px; font-weight: 800; cursor: pointer; }
     .empty { text-align: center; padding: 36px 20px; color: var(--muted); font-size: 14px; line-height: 1.6; }
+/* 상단 자정 카운트다운 배너 */
+.countdown-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: linear-gradient(135deg, #111827, #374151);
+  color: #fff;
+  padding: 12px 16px;
+  border-radius: 14px;
+  margin: 12px 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.countdown-time {
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+  color: #fbbf24;
+  letter-spacing: 0.5px;
+}
+
+/* 오늘의 1위 강조 배너 */
+.top-winner-banner {
+  background: linear-gradient(135deg, #fffbeb, #fef3c7);
+  border: 1px solid #f59e0b;
+  border-radius: 14px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+.top-winner-banner .badge {
+  background: #f59e0b;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.top-winner-banner .summary {
+  color: #92400e;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 하단 앱 스타일 탭 바 */
+body { padding-bottom: 84px; }
+.bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 62px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+  border-top: 1px solid #e5e7eb;
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  z-index: 999;
+}
+.bottom-nav button {
+  background: none;
+  border: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: #6b7280;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+}
+.bottom-nav button.active { color: #111827; }
+.bottom-nav .write-center {
+  background: #111827;
+  color: #fff !important;
+  padding: 8px 18px;
+  border-radius: 999px;
+  font-size: 13px;
+}
   </style>
 </head>
 <body>
@@ -116,6 +201,15 @@
       <span>실시간 통합 랭킹 (UP - DOWN)</span>
       <span id="postCount">불러오는 중...</span>
     </div>
+<div class="countdown-bar">
+  <span>오늘의 1위 마감까지</span>
+  <span class="countdown-time" id="countdownTimer">00:00:00</span>
+</div>
+<div class="top-winner-banner" id="topWinnerBanner" style="display:none;">
+  <span class="badge">현재 1위</span>
+  <span class="summary" id="topWinnerText"></span>
+</div>
+
     <div class="list" id="storyList"></div>
   </div>
   <div class="fab-wrap">
@@ -295,6 +389,48 @@ async function castVote(id, type) {
     function openModal() { if (hasPostedToday()) return alert('오늘은 이미 올리셨어요!'); document.getElementById('modalBg').classList.add('open'); }
     function closeModal() { document.getElementById('modalBg').classList.remove('open'); }
     updateFab(); fetchStories(); updateTimer(); setInterval(updateTimer, 1000);
+// 새 상단 카운트다운 배너(countdownTimer) 갱신
+function updateCountdown() {
+  const now = new Date();
+  const midnight = new Date(now);
+  midnight.setHours(24, 0, 0, 0);
+  const diff = Math.max(0, Math.floor((midnight - now) / 1000));
+  const h = String(Math.floor(diff / 3600)).padStart(2, '0');
+  const m = String(Math.floor((diff % 3600) / 60)).padStart(2, '0');
+  const s = String(diff % 60).padStart(2, '0');
+  const el = document.getElementById('countdownTimer');
+  if (el) el.textContent = `${h}:${m}:${s}`;
+}
+setInterval(updateCountdown, 1000);
+updateCountdown();
+
+// 현재 1위 배너 갱신 (기존 render 함수 실행 시 자동 업데이트)
+const _origRender = render;
+render = function() {
+  _origRender();
+  const banner = document.getElementById('topWinnerBanner');
+  const textEl = document.getElementById('topWinnerText');
+  if (!banner || !textEl) return;
+  if (stories.length > 0) {
+    const top = [...stories].sort((a, b) => (b.ups - b.downs) - (a.ups - a.downs))[0];
+    const score = (top.ups || 0) - (top.downs || 0);
+    textEl.textContent = `${top.author} — ${top.text.slice(0, 26)}${top.text.length > 26 ? '…' : ''} (${score >= 0 ? '+' : ''}${score}점)`;
+    banner.style.display = 'flex';
+  } else {
+    banner.style.display = 'none';
+  }
+};
   </script>
+<nav class="bottom-nav">
+  <button class="active" onclick="window.scrollTo({top:0,behavior:'smooth'})">
+    <span>🏆</span><span>랭킹</span>
+  </button>
+  <button class="write-center" onclick="document.getElementById('writeFab')?.click()">
+    + 사연 올리기
+  </button>
+  <button onclick="alert('명예의 전당(어제 1등 기록)은 다음 단계에서 바로 연결됩니다!')">
+    <span>👑</span><span>명예의 전당</span>
+  </button>
+</nav>
 </body>
 </html>
