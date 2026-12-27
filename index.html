@@ -169,6 +169,54 @@ body { padding-bottom: 84px; }
   border-radius: 999px;
   font-size: 13px;
 }
+/* 앱 전용 폰트 & 부드러운 터치감 */
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+body {
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+button {
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+button:active {
+  transform: scale(0.94);
+  opacity: 0.85;
+}
+
+/* 앱 스타일 토스트 알림창 */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%) translateY(16px);
+  background: rgba(17, 24, 39, 0.94);
+  color: #fff;
+  padding: 11px 18px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  z-index: 2000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+  box-shadow: 0 8px 20px rgba(0,0,0,0.18);
+}
+.toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* 신고 버튼 (작고 은은하게) */
+.report-btn {
+  background: none;
+  border: none;
+  color: #9ca3af;
+  font-size: 11px;
+  cursor: pointer;
+  margin-left: 6px;
+  padding: 4px 6px;
+}
   </style>
 </head>
 <body>
@@ -329,7 +377,7 @@ async function deleteStory(id) {
 async function castVote(id, type) {
   // 이미 투표한 글이면 서버에 물어보지도 않고 바로 차단
   if (voteMap[id]) {
-    alert('이미 이 사연에 투표하셨습니다!');
+    showToast('이미 이 사연에 투표하셨습니다!');
     return;
   }
 
@@ -420,6 +468,20 @@ render = function() {
     banner.style.display = 'none';
   }
 };
+// 앱 스타일 토스트 메시지
+function showToast(msg) {
+  let el = document.getElementById('appToast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'appToast';
+    el.className = 'toast';
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
   </script>
 <nav class="bottom-nav">
   <button class="active" onclick="window.scrollTo({top:0,behavior:'smooth'})">
