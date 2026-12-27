@@ -482,12 +482,26 @@ function showToast(msg) {
   clearTimeout(window._toastTimer);
   window._toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
 }
-// 사연 신고 함수
-async function reportStory(id) {
-  if (!confirm('이 사연을 부적절한 글로 신고할까요?')) return;
+let _targetReportId = null;
+
+function reportStory(id) {
+  _targetReportId = id;
+  document.getElementById('reportModal').classList.add('open');
+}
+
+function closeReportModal() {
+  document.getElementById('reportModal').classList.remove('open');
+  _targetReportId = null;
+}
+
+async function submitReport(reason) {
+  if (!_targetReportId) return;
+  const id = _targetReportId;
+  closeReportModal();
   const { data, error } = await db.rpc('report_story', {
     p_story_id: id,
-    p_device_id: DEVICE_ID
+    p_device_id: DEVICE_ID,
+    p_reason: reason
   });
   if (error) return showToast('신고 오류: ' + error.message);
   if (!data.ok) return showToast('이미 신고하신 사연입니다.');
@@ -525,5 +539,19 @@ async function openHallOfFame() {
     <span>👑</span><span>명예의 전당</span>
   </button>
 </nav>
+<!-- 신고 이유 선택 모달 -->
+<div class="modal-bg" id="reportModal" onclick="if(event.target.id==='reportModal') closeReportModal()" style="z-index:2100;">
+  <div style="background:#fff; width:100%; max-width:420px; border-radius:20px; padding:20px; margin:auto;">
+    <div style="font-size:16px; font-weight:700; margin-bottom:14px;">신고 이유를 선택해 주세요</div>
+    <div style="display:flex; flex-direction:column; gap:8px;">
+      <button onclick="submitReport('욕설 / 비하 / 혐오')" style="padding:12px; border:1px solid #e5e7eb; border-radius:12px; background:#fff; text-align:left; font-size:14px; cursor:pointer;">🤬 욕설 / 비하 / 혐오 표현</button>
+      <button onclick="submitReport('도배 / 광고 / 홍보')" style="padding:12px; border:1px solid #e5e7eb; border-radius:12px; background:#fff; text-align:left; font-size:14px; cursor:pointer;">📢 도배 / 광고 / 홍보성 글</button>
+      <button onclick="submitReport('허위 / 사칭 / 개인정보')" style="padding:12px; border:1px solid #e5e7eb; border-radius:12px; background:#fff; text-align:left; font-size:14px; cursor:pointer;">🚫 허위 사실 / 사칭 / 개인정보 노출</button>
+      <button onclick="submitReport('부적절한 사진 / 음란')" style="padding:12px; border:1px solid #e5e7eb; border-radius:12px; background:#fff; text-align:left; font-size:14px; cursor:pointer;">⚠️ 부적절한 사진 / 음란물</button>
+      <button onclick="submitReport('기타')" style="padding:12px; border:1px solid #e5e7eb; border-radius:12px; background:#fff; text-align:left; font-size:14px; cursor:pointer;">💬 기타 사유</button>
+      <button onclick="closeReportModal()" style="padding:11px; border:none; border-radius:12px; background:#f3f4f6; color:#4b5563; font-weight:600; font-size:14px; margin-top:4px; cursor:pointer;">취소</button>
+    </div>
+  </div>
+</div>
 </body>
 </html>
