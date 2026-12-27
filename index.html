@@ -426,7 +426,7 @@ async function castVote(id, type) {
       document.getElementById('postCount').textContent = `총 ${list.length}개 사연`;
       document.getElementById('storyList').innerHTML = list.length ? list.map((s, idx) => {
         const m = TAG_META[s.tag] || TAG_META.story, my = voteMap[s.id], sc = s.ups - s.downs, first = idx === 0 && currentFilter === 'all';
-        return `<article class="card ${first?'first-place':''}"><div class="rank-col">${first?'<div class="crown">👑</div>':''}<div class="rank-num">${idx+1}</div></div><div class="content"><div class="meta"><span class="tag-badge ${m.cls}">${m.label}</span><span class="author">${s.author}</span></div><p class="story">${s.text}</p>${s.image_url?`<img class="story-img" src="${s.image_url}" alt="사진"/>`:''}<div class="card-foot"><span class="time">${formatAgo(s.created_at)}</span><span class="score-pill">총점 ${sc>0?'+'+sc:sc}</span></div></div><div class="vote-group"><button class="vote-btn up ${my==='up'?'voted':''}" onclick="castVote(${s.id},'up')">▲ ${s.ups}</button><button class="vote-btn down ${my==='down'?'voted':''}" onclick="castVote(${s.id},'down')">▼ ${s.downs}</button> ${IS_ADMIN ? `<button onclick="deleteStory(${s.id})" style="margin-left:8px;padding:4px 8px;background:#ef4444;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:12px;">삭제</button>` : ''} </div> </article>
+        return `<article class="card ${first?'first-place':''}"><div class="rank-col">${first?'<div class="crown">👑</div>':''}<div class="rank-num">${idx+1}</div></div><div class="content"><div class="meta"><span class="tag-badge ${m.cls}">${m.label}</span><span class="author">${s.author}</span></div><p class="story">${s.text}</p>${s.image_url?`<img class="story-img" src="${s.image_url}" alt="사진"/>`:''}<div class="card-foot"><span class="time">${formatAgo(s.created_at)}</span><span class="score-pill">총점 ${sc>0?'+'+sc:sc}</span></div></div><div class="vote-group"><button class="vote-btn up ${my==='up'?'voted':''}" onclick="castVote(${s.id},'up')">▲ ${s.ups}</button><button class="vote-btn down ${my==='down'?'voted':''}" onclick="castVote(${s.id},'down')">▼ ${s.downs}</button> <button class="report-btn" onclick="reportStory(${s.id})">신고</button> ${IS_ADMIN ? `<button onclick="deleteStory(${s.id})" style="margin-left:8px;padding:4px 8px;background:#ef4444;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:12px;">삭제</button>` : ''} </div> </article>${IS_ADMIN ? `<button onclick="deleteStory(${s.id})" style="margin-left:8px;padding:4px 8px;background:#ef4444;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:12px;">삭제</button>` : ''} </div> </article>
 `;
       }).join('') : `<div class="empty">아직 사연이 없어요.</div>`;
     }
@@ -481,6 +481,37 @@ function showToast(msg) {
   el.classList.add('show');
   clearTimeout(window._toastTimer);
   window._toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+// 사연 신고 함수
+async function reportStory(id) {
+  if (!confirm('이 사연을 부적절한 글로 신고할까요?')) return;
+  const { data, error } = await db.rpc('report_story', {
+    p_story_id: id,
+    p_device_id: DEVICE_ID
+  });
+  if (error) return showToast('신고 오류: ' + error.message);
+  if (!data.ok) return showToast('이미 신고하신 사연입니다.');
+  if (data.hidden) {
+    showToast('신고가 누적되어 숨김 처리되었습니다.');
+    fetchStories();
+  } else {
+    showToast('신고가 접수되었습니다.');
+  }
+}
+
+// 명예의 전당 모달(간단 알림형) 열기
+async function openHallOfFame() {
+  const { data, error } = await db
+    .from('hall_of_fame')
+    .select('*')
+    .order('win_date', { ascending: false })
+    .limit(5);
+  if (error) return showToast('불러오기 오류: ' + error.message);
+  if (!data || data.length === 0) {
+    return showToast('아직 기록된 명예의 전당 1위가 없어요!');
+  }
+  const msg = data.map(r => `[${r.win_date}] ${r.author} (${r.score}점)\n"${r.text.slice(0, 30)}"`).join('\n\n');
+  alert('👑 명예의 전당\n\n' + msg);
 }
   </script>
 <nav class="bottom-nav">
