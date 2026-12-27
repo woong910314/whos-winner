@@ -1,0 +1,18 @@
+{
+  "name": "Who's Winner - 오늘의 사연 투표",
+  "short_name": "Who's Winner",
+  "description": "매일 자정 마감! 오늘의 1등 사연에 투표하세요.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#111827",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/2583/2583344.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
