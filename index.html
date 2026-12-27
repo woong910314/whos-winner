@@ -218,6 +218,11 @@ button:active {
   padding: 4px 6px;
 }
   </style>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#111827">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2583/2583344.png">
 </head>
 <body>
   <div class="app">
@@ -527,6 +532,9 @@ await db.rpc('sync_yesterday_winner');
   }
   const msg = data.map(r => `[${r.win_date}] ${r.author} (${r.score}점)\n"${r.text.slice(0, 30)}"`).join('\n\n');
   alert('👑 명예의 전당\n\n' + msg);
+}
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
   </script>
 <nav class="bottom-nav">
