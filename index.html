@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Who's Winner Today? — 오늘의 하루 투표</title>
+  <title>원픽리그 - 오늘의 1등 </title>
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Who's Winner Today?" />
   <meta property="og:title" content="Who's Winner Today? — 오늘의 1위 투표" />
@@ -222,14 +222,17 @@ button:active {
 <meta name="theme-color" content="#111827">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2583/2583344.png">
+<link rel="apple-touch-icon" href="/logo.png">
 </head>
 <body>
   <div class="app">
-    <header>
-      <div class="brand">Who's <span>Winner</span> Today?</div>
-      <div class="live-badge"><span class="live-dot"></span>LIVE</div>
-    </header>
+<header>
+  <div class="brand" style="display:flex; align-items:center; gap:6px;">
+  <img src="/logo.png" alt="원픽리그" style="width:26px; height:26px; border-radius:6px; object-fit:cover;">
+    <span style="font-size:11px; background:#f3f4f6; color:#4b5563; padding:2px 6px; border-radius:999px; font-weight:600; margin-left:2px;">일간·주간·월간</span>
+  </div>
+  <div class="live-badge"><span class="live-dot"></span>LIVE</div>
+</header>
     <section class="trophy-banner">
       <div class="trophy-top">
         <span class="sponsor-tag">🏆 오늘의 1위 신상품 트로피</span>
@@ -271,6 +274,7 @@ button:active {
   <div class="modal-bg" id="modalBg" onclick="if(event.target.id==='modalBg') closeModal()">
     <div class="modal">
       <h3>오늘 내 하루는 어땠나요? (하루 1회)</h3>
+<p class="subtitle" style="margin:4px 0 12px 0; font-size:13px; color:#6b7280;">오늘의 원픽은? 자정 마감, 1등은 명예의 전당행!</p>
       <div class="tag-select">
         <button type="button" class="tag-opt selected" onclick="selectTag('story', this)">오늘의 썰</button>
         <button type="button" class="tag-opt" onclick="selectTag('work', this)">직장·알바</button>
