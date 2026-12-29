@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>계정 삭제 - 원픽리그</title>
+<link rel="icon" href="/icons/icon-192.png" />
+<link rel="stylesheet" href="/legal.css" />
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  .login-btn { width: 100%; display: block; padding: 13px; border-radius: 12px; font-size: 14px; font-weight: 700; cursor: pointer; border: 1px solid #e5e8eb; margin-bottom: 8px; font-family: inherit; }
+  .login-kakao { background: #fee500; color: #191919; border-color: #fee500; }
+  .login-naver { background: #03c75a; color: #fff; border-color: #03c75a; }
+  .login-google { background: #fff; color: #1f1f1f; }
+  #msg { font-weight: 700; margin-top: 10px; }
+</style>
+</head>
+<body>
+<main class="doc">
+<a class="back" href="/">← 원픽리그로 돌아가기</a>
+<h1>원픽리그 계정 삭제</h1>
+<p>원픽리그(개발자: <span class="ph">【운영자 이름】</span>) 계정과 데이터를 지우는 페이지예요. 앱을 설치하지 않아도 여기서 바로 지울 수 있어요.</p>
+
+<h2>지워지는 것</h2>
+<ul>
+<li>로그인 정보와 닉네임</li>
+<li>내가 쓴 글과 사진, 댓글</li>
+<li>내 투표·신고·차단 기록</li>
+<li>경품 수령 신청 정보(이름, 휴대폰 번호, 주소)</li>
+</ul>
+<h2>남는 것</h2>
+<ul>
+<li>명예의 전당의 날짜와 점수 (닉네임과 글은 "탈퇴한 회원"으로 바뀌어요)</li>
+<li>다른 사람 글에 했던 투표가 더해진 점수 합계 (누가 투표했는지는 지워져요)</li>
+<li>세금 등 법령에 따라 보관해야 하는 경품 발송 기록 (<a href="/privacy.html#delete">개인정보처리방침</a>의 기간 동안)</li>
+</ul>
+
+<h2>방법 1. 바로 지우기</h2>
+<div class="box" id="step-login">
+  <p>가입할 때 쓴 계정으로 로그인해 주세요.</p>
+  <button class="login-btn login-kakao" onclick="signIn('kakao')">카카오로 로그인</button>
+  <button class="login-btn login-naver" onclick="signIn('custom:naver')">네이버로 로그인</button>
+  <button class="login-btn login-google" onclick="signIn('google')">구글로 로그인</button>
+</div>
+<div class="box" id="step-delete" style="display:none;">
+  <p><b id="nick"></b> 계정으로 로그인했어요. 지우면 되돌릴 수 없어요.</p>
+  <input class="txt" id="confirmInput" placeholder='확인을 위해 "탈퇴"라고 적어 주세요' />
+  <button class="btn red" id="goBtn" onclick="go()">계정 지우기</button>
+  <button class="btn gray" onclick="db.auth.signOut().then(() => location.reload())">다른 계정으로 로그인</button>
+</div>
+<div id="msg"></div>
+
+<h2>방법 2. 메일로 요청하기</h2>
+<p>로그인할 수 없다면 <span class="ph">【문의 이메일】</span>로 제목 "원픽리그 계정 삭제 요청", 본문에 닉네임과 가입할 때 쓴 로그인 방법(카카오·네이버·구글)을 적어 보내 주세요. 본인 확인 후 7일 안에 지우고 답장을 드려요.</p>
+</main>
+<script>
+  const SUPABASE_URL = 'https://dqwaszjlqmdjbzceypyn.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_LfgYQQHKyIOGVVZvZpqnAA_h8OOXHqf';
+  const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+    auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+  });
+  let user = null;
+  function say(t) { document.getElementById('msg').textContent = t; }
+  async function signIn(provider) {
+    const { error } = await db.auth.signInWithOAuth({ provider, options: { redirectTo: location.origin + '/delete-account.html' } });
+    if (error) say('로그인을 시작하지 못했어요: ' + error.message);
+  }
+  async function refresh() {
+    const { data: { session } } = await db.auth.getSession();
+    user = session ? session.user : null;
+    document.getElementById('step-login').style.display = user ? 'none' : '';
+    document.getElementById('step-delete').style.display = user ? '' : 'none';
+    if (user) {
+      const { data } = await db.rpc('my_status');
+      document.getElementById('nick').textContent = (data && data.nickname) ? data.nickname : '닉네임을 정하지 않은';
+    }
+  }
+  async function go() {
+    if (!user) return;
+    if (document.getElementById('confirmInput').value.trim() !== '탈퇴') return say('확인 칸에 "탈퇴"라고 적어 주세요.');
+    const btn = document.getElementById('goBtn'); btn.disabled = true; btn.textContent = '지우는 중...';
+    try {
+      const { data: files } = await db.storage.from('story-images').list(user.id, { limit: 1000 });
+      const paths = (files || []).map(f => `${user.id}/${f.name}`);
+      if (paths.length) await db.storage.from('story-images').remove(paths);
+      const { data, error } = await db.rpc('delete_my_account');
+      if (error || !data || !data.ok) { say('지우지 못했어요. 잠시 뒤 다시 해 보시거나 메일로 요청해 주세요.'); return; }
+      await db.auth.signOut({ scope: 'local' });
+      document.getElementById('step-delete').style.display = 'none';
+      document.getElementById('step-login').style.display = 'none';
+      say('계정과 데이터를 모두 지웠어요. 그동안 고마웠어요.');
+    } finally { btn.disabled = false; btn.textContent = '계정 지우기'; }
+  }
+  db.auth.onAuthStateChange(() => setTimeout(refresh, 0));
+  refresh();
+</script>
+</body>
+</html>

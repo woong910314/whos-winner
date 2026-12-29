@@ -301,6 +301,9 @@ button:active {
 </div>
 
     <div class="list" id="storyList"></div>
+    <footer class="legal-foot">
+      <a href="/terms.html">이용약관</a> · <a href="/privacy.html"><b>개인정보처리방침</b></a> · <a href="/event-rules.html">이벤트 규칙</a> · <a href="/delete-account.html">계정 삭제</a>
+    </footer>
   </div>
   <div class="fab-wrap">
     <button class="fab" id="writeFab" onclick="openModal()">+ 내 하루 올리고 1등 도전하기</button>
@@ -331,6 +334,8 @@ button:active {
       </form>
     </div>
   </div>
+  <!-- 계정 관리 · 회원 탈퇴 · 차단 · 약관 동의 (플레이스토어 준비) -->
+  <script src="/account.js"></script>
   <script>
     // ▼ Supabase 연결 정보 (공개용 키라서 화면 코드에 있어도 괜찮음)
     const SUPABASE_URL = 'https://dqwaszjlqmdjbzceypyn.supabase.co';
@@ -379,7 +384,10 @@ button:active {
         if (!error && data) { me.nickname = data.nickname; me.postedToday = !!data.posted_today; me.isAdmin = !!data.is_admin; }
         const { data: votes } = await db.rpc('my_votes');
         voteMap = {}; (votes || []).forEach(v => { voteMap[v.story_id] = v.vote_type; });
+        await loadBlocks();
+        if (me.nickname) syncTermsConsent();
       } else {
+        blockedUsers.clear();
         me.nickname = null; me.postedToday = false; me.isAdmin = false; voteMap = {};
       }
       updateAuthUi(); updateFab();
@@ -397,7 +405,7 @@ button:active {
     function onAuthBtn() {
       if (!me.user) return openLoginModal();
       if (!me.nickname) return openNicknameModal();
-      if (confirm(`${me.nickname} 계정에서 로그아웃할까요?`)) db.auth.signOut();
+      openAccountModal();
     }
 
     // 로그인이 필요한 행동 앞에서 확인. 닉네임까지 필요하면 needNickname = true
@@ -582,12 +590,16 @@ button:active {
       await loadComments(id);
     }
     async function loadComments(id) {
-      const { data, error } = await db.from('comments').select('id, author, body, created_at').eq('story_id', id).order('created_at', { ascending: true });
+      // 차단한 사람 댓글을 뺀 목록 (서버 함수가 아직 없으면 예전 방식으로 읽음)
+      let { data, error } = await db.rpc('list_comments', { p_story_id: id });
+      const viaRpc = !error;
+      if (error) ({ data, error } = await db.from('comments').select('id, author, body, created_at').eq('story_id', id).order('created_at', { ascending: true }));
       if (error) { showToast('댓글을 불러오지 못했어요.'); return; }
       commentsCache[id] = data || [];
       commentCounts[id] = commentsCache[id].length;
       myCommentIds[id] = new Set();
-      if (me.user) {
+      if (viaRpc) commentsCache[id].forEach(c => { if (c.is_mine) myCommentIds[id].add(Number(c.id)); });
+      else if (me.user) {
         const { data: mine } = await db.rpc('my_comment_ids', { p_story_id: id });
         (mine || []).forEach(x => myCommentIds[id].add(Number(x)));
       }
@@ -621,6 +633,7 @@ button:active {
           <span class="cm-body">${escapeHtml(c.body)}</span>
           <span class="cm-time">${formatAgo(c.created_at)}</span>
           ${(mine.has(Number(c.id)) || me.isAdmin) ? `<button class="cm-del" onclick="removeComment(${id}, ${Number(c.id)})">삭제</button>` : ''}
+          ${(me.user && !mine.has(Number(c.id))) ? `<button class="cm-del" onclick="reportComment(${Number(c.id)})">신고</button><button class="cm-del" onclick="blockCommentAuthor(${id}, ${Number(c.id)})">차단</button>` : ''}
         </div>`).join('') : '<div class="cm-empty">첫 댓글을 남겨 보세요.</div>';
       const form = me.user && me.nickname
         ? `<form class="cm-form" onsubmit="submitComment(event, ${id})"><input id="cmInput-${id}" maxlength="200" placeholder="${escapeHtml(me.nickname)}(으)로 댓글 달기" /><button type="submit">등록</button></form>`
@@ -651,6 +664,7 @@ button:active {
             <button class="vote-btn up ${my === 'up' ? 'voted' : ''}" onclick="castVote(${id},'up')">▲ ${ups}</button>
             <button class="vote-btn down ${my === 'down' ? 'voted' : ''}" onclick="castVote(${id},'down')">▼ ${downs}</button>
             <button class="report-btn" onclick="reportStory(${id})">신고</button>
+            ${(me.user && s.user_id && !isMine) ? `<button class="report-btn block-btn" onclick="blockStoryAuthor(${id})">차단</button>` : ''}
             ${me.isAdmin ? `<button onclick="deleteStory(${id})" style="padding:4px 8px;background:#ef4444;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:12px;">삭제</button>` : ''}
           </div>
         </div>
@@ -662,7 +676,7 @@ button:active {
       // 입력 중인 댓글은 다시 그릴 때 지워지지 않게 잠시 보관
       const drafts = {};
       document.querySelectorAll('.cm-form input').forEach(i => { if (i.value) drafts[i.id] = i.value; });
-      const sorted = [...stories].sort((a, b) => ((b.ups || 0) - (b.downs || 0)) - ((a.ups || 0) - (a.downs || 0)));
+      const sorted = stories.filter(s => !isBlockedUser(s.user_id)).sort((a, b) => ((b.ups || 0) - (b.downs || 0)) - ((a.ups || 0) - (a.downs || 0)));
       const list = currentFilter === 'all' ? sorted : sorted.filter(s => s.tag === currentFilter);
       document.getElementById('postCount').textContent = `총 ${list.length}개 사연`;
       document.getElementById('storyList').innerHTML = list.length ? list.map(cardHtml).join('') : `<div class="empty">아직 사연이 없어요.</div>`;
@@ -706,6 +720,7 @@ button:active {
     function reportStory(id) { if (!requireLogin(false)) return; _targetReportId = id; document.getElementById('reportModal').classList.add('open'); }
     function closeReportModal() { document.getElementById('reportModal').classList.remove('open'); _targetReportId = null; }
     async function submitReport(reason) {
+      if (_targetCommentId) return submitCommentReport(reason);
       if (!_targetReportId) return;
       const id = _targetReportId;
       closeReportModal();
@@ -736,6 +751,7 @@ button:active {
           </div>
         </div>`;
       }).join('') : '<div class="empty">신고된 글이 없어요.</div>';
+      await appendReportedComments();
       document.getElementById('adminModal').classList.add('open');
     }
     function closeAdminPanel() { document.getElementById('adminModal').classList.remove('open'); }

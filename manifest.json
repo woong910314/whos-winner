@@ -1,18 +1,19 @@
 {
+  "id": "/",
   "name": "원픽리그 - 오늘의 1등 사연 랭킹전",
   "short_name": "원픽리그",
-  "description": "일간·주간·월간·연간 왕좌를 가리는 사연 투표 리그! 원픽리그",
+  "description": "하루 한 번 사연을 올리고 투표를 받아 오늘의 1등에 도전하는 사연 투표 리그",
+  "lang": "ko",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#111827",
   "orientation": "portrait",
+  "categories": ["social", "entertainment"],
   "icons": [
-    {
-      "src": "/logo.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    }
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
