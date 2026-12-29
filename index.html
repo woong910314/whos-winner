@@ -385,7 +385,8 @@ button:active {
       const h = Math.floor(m / 60); return h < 24 ? `${h}시간 전` : `${Math.floor(h/24)}일 전`;
     }
     async function fetchStories() {
-      const { data, error } = await db.from('stories').select('*').order('created_at', { ascending: false });
+      // [수정] 신고로 숨김 처리된 글(is_hidden = true)은 목록에서 뺌
+      const { data, error } = await db.from('stories').select('*').not('is_hidden', 'is', true).order('created_at', { ascending: false });
       if (error) { document.getElementById('storyList').innerHTML = `<div class="empty">오류: ${escapeHtml(error.message)}</div>`; return; }
       stories = data || []; render();
     }
