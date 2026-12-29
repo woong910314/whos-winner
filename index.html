@@ -240,6 +240,7 @@ button:active {
 .cm-form button, .cm-login { border: none; background: var(--text); color: #fff; font-size: 12px; font-weight: 700; padding: 9px 12px; border-radius: 10px; cursor: pointer; }
 .adm-act { flex: 1; padding: 8px; border: 1px solid var(--border); background: #fff; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer; }
 .adm-del { background: #ef4444; color: #fff; border-color: #ef4444; }
+.prize-btn { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
 .admin-btn { background: #fff7ed; border-color: #f59e0b; color: #b45309; }
 .login-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 13px; border-radius: 12px; font-size: 14px; font-weight: 700; cursor: pointer; border: 1px solid var(--border); }
 .login-btn:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -264,6 +265,7 @@ button:active {
   </div>
   <div style="display:flex; align-items:center; gap:8px;">
     <div class="live-badge"><span class="live-dot"></span>LIVE</div>
+    <button class="auth-btn prize-btn" id="prizeBtn" onclick="openPrizeModal()" style="display:none;">🎁 상품 받기</button>
     <button class="auth-btn admin-btn" id="adminBtn" onclick="openAdminPanel()" style="display:none;">신고 관리</button>
     <button class="auth-btn" id="authBtn" onclick="onAuthBtn()">로그인</button>
   </div>
@@ -381,6 +383,7 @@ button:active {
         me.nickname = null; me.postedToday = false; me.isAdmin = false; voteMap = {};
       }
       updateAuthUi(); updateFab();
+      refreshPrizes();
       if (me.user && !me.nickname) openNicknameModal();
     }
 
@@ -742,6 +745,66 @@ button:active {
       showToast(okMsg); openAdminPanel(); fetchStories();
     }
 
+    // ─── 1등 상품 받기: 휴대폰 문자 인증 → 받는 분 정보 → 신청 ───
+    let myPrizes = [];
+    async function refreshPrizes() {
+      myPrizes = [];
+      if (me.user) {
+        const { data, error } = await db.rpc('my_prizes');
+        if (!error) myPrizes = (data || []).filter(p => !p.claimed);
+      }
+      document.getElementById('prizeBtn').style.display = myPrizes.length ? '' : 'none';
+    }
+    async function openPrizeModal() {
+      if (!myPrizes.length) return;
+      const { data: { user } } = await db.auth.getUser();
+      const verified = !!(user && user.phone && user.phone_confirmed_at);
+      const p = myPrizes[0];
+      document.getElementById('prizeInfo').textContent = `${p.win_date} 1등 축하해요! (${Number(p.score) || 0}점)`;
+      document.getElementById('prizePhoneStep').style.display = verified ? 'none' : '';
+      document.getElementById('prizeClaimStep').style.display = verified ? '' : 'none';
+      document.getElementById('prizeCodeRow').style.display = 'none';
+      document.getElementById('prizeModal').classList.add('open');
+    }
+    function closePrizeModal() { document.getElementById('prizeModal').classList.remove('open'); }
+    let _prizePhone = '';
+    function toE164Kr(v) {
+      const d = String(v || '').replace(/\D/g, '');
+      if (/^01[0-9]{8,9}$/.test(d)) return '+82' + d.slice(1);
+      return '';
+    }
+    async function sendPrizeCode() {
+      const phone = toE164Kr(document.getElementById('prizePhone').value);
+      if (!phone) return showToast('휴대폰 번호를 01012345678 형태로 적어 주세요.');
+      const { error } = await db.auth.updateUser({ phone });
+      if (error) return showToast(/already|registered|exists/i.test(error.message) ? '이미 다른 계정에 등록된 번호예요.' : '문자를 보내지 못했어요: ' + error.message);
+      _prizePhone = phone;
+      document.getElementById('prizeCodeRow').style.display = '';
+      showToast('인증번호를 문자로 보냈어요.');
+    }
+    async function verifyPrizeCode() {
+      const token = document.getElementById('prizeCode').value.trim();
+      if (!/^[0-9]{6}$/.test(token)) return showToast('문자로 받은 6자리 숫자를 적어 주세요.');
+      const { error } = await db.auth.verifyOtp({ phone: _prizePhone, token, type: 'phone_change' });
+      if (error) return showToast('인증번호가 맞지 않아요.');
+      showToast('휴대폰 확인이 끝났어요.');
+      document.getElementById('prizePhoneStep').style.display = 'none';
+      document.getElementById('prizeClaimStep').style.display = '';
+    }
+    async function submitPrizeClaim(e) {
+      e.preventDefault();
+      const p = myPrizes[0]; if (!p) return;
+      const name = document.getElementById('prizeName').value.trim(), address = document.getElementById('prizeAddress').value.trim();
+      if (!name || address.length < 5) return showToast('받는 분 이름과 주소를 적어 주세요.');
+      const { data, error } = await db.rpc('claim_prize', { p_win_date: p.win_date, p_name: name, p_address: address });
+      if (error) return showToast('신청 오류: ' + error.message);
+      if (!data.ok) {
+        const msg = { phone_not_verified: '휴대폰 확인을 먼저 해 주세요.', already_claimed: '이미 신청한 상품이에요.', not_winner: '1등 계정이 아니에요.', bad_input: '이름과 주소를 다시 확인해 주세요.' }[data.reason] || '신청하지 못했어요.';
+        return showToast(msg);
+      }
+      closePrizeModal(); showToast('상품 신청이 접수됐어요!'); refreshPrizes();
+    }
+
     async function openHallOfFame() {
       await db.rpc('sync_yesterday_winner');
       const { data, error } = await db.from('hall_of_fame').select('win_date, author, score, text').order('win_date', { ascending: false }).limit(5);
@@ -811,6 +874,24 @@ button:active {
     <div style="font-size:16px; font-weight:800; margin-bottom:14px;">👑 명예의 전당</div>
     <div id="hofList" style="display:flex; flex-direction:column; gap:8px;"></div>
     <button onclick="closeHallOfFame()" style="width:100%; padding:11px; border:none; border-radius:12px; background:#f3f4f6; color:#4b5563; font-weight:600; font-size:14px; margin-top:12px; cursor:pointer;">닫기</button>
+  </div>
+</div>
+<!-- [추가] 1등 상품 받기 팝업 -->
+<div class="modal-bg" id="prizeModal" onclick="if(event.target.id==='prizeModal') closePrizeModal()" style="z-index:2100;">
+  <div style="background:#fff; width:100%; max-width:420px; border-radius:20px; padding:22px 20px; margin:auto;">
+    <div style="font-size:17px; font-weight:800; margin-bottom:6px;">🎁 상품 받기</div>
+    <div id="prizeInfo" style="font-size:14px; color:#92400e; font-weight:700; margin-bottom:12px;"></div>
+    <div id="prizePhoneStep">
+      <div style="font-size:13px; color:#6b7280; margin-bottom:10px; line-height:1.5;">상품은 한 사람에게만 가도록 휴대폰 번호를 한 번 확인해요. 한 번호는 한 계정에서만 쓸 수 있어요.</div>
+      <div style="display:flex; gap:6px;"><input id="prizePhone" inputmode="numeric" placeholder="01012345678" style="flex:1; padding:12px; border:1px solid #d1d6db; border-radius:12px; font-size:15px;" /><button type="button" onclick="sendPrizeCode()" class="adm-act" style="flex:0 0 auto;">인증번호 받기</button></div>
+      <div id="prizeCodeRow" style="display:none; margin-top:8px;"><div style="display:flex; gap:6px;"><input id="prizeCode" inputmode="numeric" maxlength="6" placeholder="6자리 숫자" style="flex:1; padding:12px; border:1px solid #d1d6db; border-radius:12px; font-size:15px;" /><button type="button" onclick="verifyPrizeCode()" class="adm-act" style="flex:0 0 auto;">확인</button></div></div>
+    </div>
+    <form id="prizeClaimStep" onsubmit="submitPrizeClaim(event)" style="display:none;">
+      <input id="prizeName" maxlength="30" placeholder="받는 분 이름" style="width:100%; padding:12px; border:1px solid #d1d6db; border-radius:12px; font-size:15px; margin-bottom:8px;" />
+      <textarea id="prizeAddress" maxlength="200" rows="2" placeholder="받을 주소" style="width:100%; padding:12px; border:1px solid #d1d6db; border-radius:12px; font-size:15px; font-family:inherit; resize:none;"></textarea>
+      <button type="submit" style="width:100%; padding:13px; border:none; background:#3182f6; color:#fff; border-radius:12px; font-weight:800; margin-top:10px; cursor:pointer;">상품 신청하기</button>
+    </form>
+    <button onclick="closePrizeModal()" style="width:100%; padding:11px; border:none; border-radius:12px; background:#f3f4f6; color:#4b5563; font-weight:600; font-size:14px; margin-top:10px; cursor:pointer;">닫기</button>
   </div>
 </div>
 <!-- [추가] 관리자 신고 관리 팝업 -->
