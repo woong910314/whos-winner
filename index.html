@@ -238,6 +238,9 @@ button:active {
 .cm-form { display: flex; gap: 6px; }
 .cm-form input { flex: 1; min-width: 0; padding: 9px 11px; border: 1px solid #d1d6db; border-radius: 10px; font-size: 13px; font-family: inherit; }
 .cm-form button, .cm-login { border: none; background: var(--text); color: #fff; font-size: 12px; font-weight: 700; padding: 9px 12px; border-radius: 10px; cursor: pointer; }
+.adm-act { flex: 1; padding: 8px; border: 1px solid var(--border); background: #fff; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.adm-del { background: #ef4444; color: #fff; border-color: #ef4444; }
+.admin-btn { background: #fff7ed; border-color: #f59e0b; color: #b45309; }
 .login-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 13px; border-radius: 12px; font-size: 14px; font-weight: 700; cursor: pointer; border: 1px solid var(--border); }
 .login-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .login-icon { font-weight: 900; }
@@ -261,6 +264,7 @@ button:active {
   </div>
   <div style="display:flex; align-items:center; gap:8px;">
     <div class="live-badge"><span class="live-dot"></span>LIVE</div>
+    <button class="auth-btn admin-btn" id="adminBtn" onclick="openAdminPanel()" style="display:none;">신고 관리</button>
     <button class="auth-btn" id="authBtn" onclick="onAuthBtn()">로그인</button>
   </div>
 </header>
@@ -385,6 +389,7 @@ button:active {
       if (!me.user) { btn.textContent = '로그인'; btn.classList.remove('logged-in'); }
       else { btn.textContent = me.nickname ? me.nickname : '닉네임 정하기'; btn.classList.add('logged-in'); }
       document.getElementById('writerName').textContent = me.nickname || '';
+      document.getElementById('adminBtn').style.display = me.isAdmin ? '' : 'none';
     }
     function onAuthBtn() {
       if (!me.user) return openLoginModal();
@@ -708,6 +713,38 @@ button:active {
       else showToast('신고가 접수되었습니다.');
     }
 
+    // ─── 관리자: 신고된 글 확인 · 복구 · 숨기기 · 삭제 ───
+    async function openAdminPanel() {
+      if (!me.isAdmin) return;
+      const { data, error } = await db.rpc('admin_reported_list');
+      if (error) return showToast('불러오기 오류: ' + error.message);
+      const rows = data || [];
+      document.getElementById('adminList').innerHTML = rows.length ? rows.map(r => {
+        const id = Number(r.id);
+        const reasons = (r.reasons || []).map(escapeHtml).join(', ');
+        const state = r.is_hidden ? '<span style="color:#e11d48; font-weight:700;">숨김</span>'
+                    : r.report_locked ? '<span style="color:#0ca678; font-weight:700;">복구됨 (신고로 다시 안 숨겨짐)</span>'
+                    : '<span style="color:#6b7280; font-weight:700;">보이는 중</span>';
+        return `<div style="padding:12px; border:1px solid #e5e7eb; border-radius:12px;">
+          <div style="font-size:12px; color:#6b7280; margin-bottom:4px;">${escapeHtml(r.author)} · 신고 ${Number(r.reports) || 0}번 · ${state}</div>
+          <div style="font-size:14px; line-height:1.45; margin-bottom:4px;">${escapeHtml(r.text)}</div>
+          <div style="font-size:12px; color:#9ca3af; margin-bottom:8px;">신고 이유: ${reasons || '없음'}</div>
+          <div style="display:flex; gap:6px;">
+            ${r.is_hidden ? `<button class="adm-act" onclick="adminAction('admin_restore_story', ${id}, '복구했어요.')">복구</button>`
+                          : `<button class="adm-act" onclick="adminAction('admin_hide_story', ${id}, '숨겼어요.')">숨기기</button>`}
+            <button class="adm-act adm-del" onclick="if(confirm('정말 삭제할까요?')) adminAction('admin_delete_story', ${id}, '삭제했어요.')">삭제</button>
+          </div>
+        </div>`;
+      }).join('') : '<div class="empty">신고된 글이 없어요.</div>';
+      document.getElementById('adminModal').classList.add('open');
+    }
+    function closeAdminPanel() { document.getElementById('adminModal').classList.remove('open'); }
+    async function adminAction(fn, id, okMsg) {
+      const { data, error } = await db.rpc(fn, { p_story_id: id });
+      if (error || !data || !data.ok) return showToast('처리하지 못했어요.');
+      showToast(okMsg); openAdminPanel(); fetchStories();
+    }
+
     async function openHallOfFame() {
       await db.rpc('sync_yesterday_winner');
       const { data, error } = await db.from('hall_of_fame').select('win_date, author, score, text').order('win_date', { ascending: false }).limit(5);
@@ -777,6 +814,14 @@ button:active {
     <div style="font-size:16px; font-weight:800; margin-bottom:14px;">👑 명예의 전당</div>
     <div id="hofList" style="display:flex; flex-direction:column; gap:8px;"></div>
     <button onclick="closeHallOfFame()" style="width:100%; padding:11px; border:none; border-radius:12px; background:#f3f4f6; color:#4b5563; font-weight:600; font-size:14px; margin-top:12px; cursor:pointer;">닫기</button>
+  </div>
+</div>
+<!-- [추가] 관리자 신고 관리 팝업 -->
+<div class="modal-bg" id="adminModal" onclick="if(event.target.id==='adminModal') closeAdminPanel()" style="z-index:2100;">
+  <div style="background:#fff; width:100%; max-width:440px; border-radius:20px; padding:20px; margin:auto; max-height:85vh; overflow-y:auto;">
+    <div style="font-size:16px; font-weight:800; margin-bottom:14px;">🚨 신고 관리</div>
+    <div id="adminList" style="display:flex; flex-direction:column; gap:8px;"></div>
+    <button onclick="closeAdminPanel()" style="width:100%; padding:11px; border:none; border-radius:12px; background:#f3f4f6; color:#4b5563; font-weight:600; font-size:14px; margin-top:12px; cursor:pointer;">닫기</button>
   </div>
 </div>
 <!-- [추가] 로그인 팝업 -->

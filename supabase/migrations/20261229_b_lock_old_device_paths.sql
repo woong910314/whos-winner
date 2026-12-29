@@ -10,7 +10,7 @@ revoke execute on function public.delete_story(bigint, text) from public, anon, 
 
 -- 글 목록에서 기기 ID 칸은 안 보이게 (필요한 칸만 공개)
 revoke select on public.stories from anon, authenticated;
-grant select (id, tag, author, text, image_url, ups, downs, created_at, reports, is_hidden, user_id)
+grant select (id, tag, author, text, image_url, ups, downs, created_at, reports, is_hidden, report_locked, user_id)
   on public.stories to anon, authenticated;
 
 -- 사진 올리기: 로그인한 사람만

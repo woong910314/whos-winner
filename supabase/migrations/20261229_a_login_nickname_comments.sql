@@ -147,10 +147,22 @@ language sql stable security definer set search_path = public as $$
   select story_id, vote_type from public.votes where user_id = auth.uid() and auth.uid() is not null;
 $$;
 
--- 신고: 계정당 글 하나에 1번, 3번 쌓이면 숨김
+-- 신고 설정: auto_hide_reports = 3 이면 3번 쌓일 때 숨김, 0 이면 자동 숨김 없이 관리자 목록에만 표시
+create table if not exists public.app_settings (
+  id int primary key default 1 check (id = 1),
+  auto_hide_reports int not null default 3 check (auto_hide_reports >= 0)
+);
+insert into public.app_settings (id) values (1) on conflict (id) do nothing;
+alter table public.app_settings enable row level security;
+revoke all on public.app_settings from anon, authenticated;
+
+-- 관리자가 복구한 글은 신고로 다시 숨겨지지 않음
+alter table public.stories add column if not exists report_locked boolean not null default false;
+
+-- 신고: 계정당 글 하나에 1번
 create or replace function public.report_post(p_story_id bigint, p_reason text default '기타') returns json
 language plpgsql security definer set search_path = public as $$
-declare v_uid uuid := auth.uid(); v_reports int;
+declare v_uid uuid := auth.uid(); v_reports int; v_limit int; v_hidden boolean;
 begin
   if v_uid is null then return json_build_object('ok', false, 'reason', 'not_logged_in'); end if;
   begin
@@ -159,9 +171,48 @@ begin
     when unique_violation then return json_build_object('ok', false, 'reason', 'already_reported');
     when foreign_key_violation then return json_build_object('ok', false, 'reason', 'not_found');
   end;
-  update public.stories set reports = reports + 1, is_hidden = (reports + 1 >= 3)
-  where id = p_story_id returning reports into v_reports;
-  return json_build_object('ok', true, 'reports', v_reports, 'hidden', v_reports >= 3);
+  select auto_hide_reports into v_limit from public.app_settings where id = 1;
+  v_limit := coalesce(v_limit, 3);
+  update public.stories
+     set reports = reports + 1,
+         is_hidden = is_hidden or (not report_locked and v_limit > 0 and reports + 1 >= v_limit)
+   where id = p_story_id
+  returning reports, is_hidden into v_reports, v_hidden;
+  return json_build_object('ok', true, 'reports', v_reports, 'hidden', v_hidden);
+end; $$;
+
+-- 관리자: 신고된 글 목록 (숨김 글 포함)
+create or replace function public.admin_reported_list() returns table (
+  id bigint, author text, text text, image_url text, reports int, is_hidden boolean, report_locked boolean,
+  created_at timestamptz, reasons text[])
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then return; end if;
+  return query
+    select s.id, s.author, s.text, s.image_url, s.reports, s.is_hidden, s.report_locked, s.created_at,
+           array(select r.reason from public.story_reports r where r.story_id = s.id order by r.created_at)
+      from public.stories s
+     where s.reports > 0 or s.is_hidden
+     order by s.is_hidden desc, s.reports desc, s.created_at desc
+     limit 100;
+end; $$;
+
+-- 관리자: 글 복구 (다시 보이게 하고, 신고로 다시 숨겨지지 않게 잠금)
+create or replace function public.admin_restore_story(p_story_id bigint) returns json
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then return json_build_object('ok', false, 'reason', 'not_admin'); end if;
+  update public.stories set is_hidden = false, report_locked = true where id = p_story_id;
+  return json_build_object('ok', found);
+end; $$;
+
+-- 관리자: 글 숨기기 (직접 판단해서 가릴 때)
+create or replace function public.admin_hide_story(p_story_id bigint) returns json
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then return json_build_object('ok', false, 'reason', 'not_admin'); end if;
+  update public.stories set is_hidden = true where id = p_story_id;
+  return json_build_object('ok', found);
 end; $$;
 
 -- 댓글 쓰기 / 내 댓글 지우기
@@ -224,10 +275,12 @@ end; $$;
 -- 함수 실행 권한: 새 함수는 로그인 여부를 함수 안에서 확인함
 revoke execute on function public.set_nickname(text), public.submit_post(text, text, text), public.vote_story(bigint, text),
   public.report_post(bigint, text), public.add_comment(bigint, text), public.delete_comment(bigint),
-  public.admin_delete_story(bigint), public.my_votes(), public.my_comment_ids(bigint) from public, anon;
+  public.admin_delete_story(bigint), public.my_votes(), public.my_comment_ids(bigint),
+  public.admin_reported_list(), public.admin_restore_story(bigint), public.admin_hide_story(bigint) from public, anon;
 grant execute on function public.set_nickname(text), public.submit_post(text, text, text), public.vote_story(bigint, text),
   public.report_post(bigint, text), public.add_comment(bigint, text), public.delete_comment(bigint),
-  public.admin_delete_story(bigint), public.my_votes(), public.my_comment_ids(bigint) to authenticated;
+  public.admin_delete_story(bigint), public.my_votes(), public.my_comment_ids(bigint),
+  public.admin_reported_list(), public.admin_restore_story(bigint), public.admin_hide_story(bigint) to authenticated;
 grant execute on function public.my_status(), public.is_admin() to anon, authenticated;
 
 notify pgrst, 'reload schema';
