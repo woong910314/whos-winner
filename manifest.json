@@ -1,7 +1,7 @@
 {
-  "name": "Who's Winner - 오늘의 사연 투표",
-  "short_name": "Who's Winner",
-  "description": "매일 자정 마감! 오늘의 1등 사연에 투표하세요.",
+  "name": "원픽리그 - 오늘의 1등 사연 랭킹전",
+  "short_name": "원픽리그",
+  "description": "일간·주간·월간·연간 왕좌를 가리는 사연 투표 리그! 원픽리그",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
