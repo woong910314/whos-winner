@@ -147,19 +147,20 @@ language sql stable security definer set search_path = public as $$
   select story_id, vote_type from public.votes where user_id = auth.uid() and auth.uid() is not null;
 $$;
 
--- 신고 설정: auto_hide_reports = 3 이면 3번 쌓일 때 숨김, 0 이면 자동 숨김 없이 관리자 목록에만 표시
+-- 신고 설정: 0 이면 자동으로 숨기지 않고 관리자 목록에만 표시 (관리자가 확인 후 삭제). 지금 이 방식으로 정함.
+-- 나중에 "3번 쌓이면 자동 숨김"으로 바꾸고 싶으면 auto_hide_reports 를 3으로 바꾸면 됨.
 create table if not exists public.app_settings (
   id int primary key default 1 check (id = 1),
-  auto_hide_reports int not null default 3 check (auto_hide_reports >= 0)
+  auto_hide_reports int not null default 0 check (auto_hide_reports >= 0)
 );
-insert into public.app_settings (id) values (1) on conflict (id) do nothing;
+insert into public.app_settings (id, auto_hide_reports) values (1, 0) on conflict (id) do nothing;
 alter table public.app_settings enable row level security;
 revoke all on public.app_settings from anon, authenticated;
 
 -- 관리자가 복구한 글은 신고로 다시 숨겨지지 않음
 alter table public.stories add column if not exists report_locked boolean not null default false;
 
--- 신고: 계정당 글 하나에 1번
+-- 신고: 계정당 글 하나에 1번 (기본은 숨기지 않고 신고 수만 늘림)
 create or replace function public.report_post(p_story_id bigint, p_reason text default '기타') returns json
 language plpgsql security definer set search_path = public as $$
 declare v_uid uuid := auth.uid(); v_reports int; v_limit int; v_hidden boolean;
@@ -172,7 +173,7 @@ begin
     when foreign_key_violation then return json_build_object('ok', false, 'reason', 'not_found');
   end;
   select auto_hide_reports into v_limit from public.app_settings where id = 1;
-  v_limit := coalesce(v_limit, 3);
+  v_limit := coalesce(v_limit, 0);
   update public.stories
      set reports = reports + 1,
          is_hidden = is_hidden or (not report_locked and v_limit > 0 and reports + 1 >= v_limit)
