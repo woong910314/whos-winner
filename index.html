@@ -219,6 +219,31 @@ button:active {
   margin-left: 6px;
   padding: 4px 6px;
 }
+
+/* [추가] 로그인 · 닉네임 · 댓글 */
+.card { flex-direction: column; gap: 0; }
+.card-main { display: flex; gap: 12px; align-items: flex-start; width: 100%; }
+.auth-btn { border: 1px solid var(--border); background: #fff; color: var(--text); font-size: 12px; font-weight: 700; padding: 6px 11px; border-radius: 999px; cursor: pointer; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.auth-btn.logged-in { background: var(--up-soft); border-color: var(--up); color: var(--up); }
+.writer-line { font-size: 14px; font-weight: 700; padding: 10px 12px; background: #f8fafc; border-radius: 12px; border: 1px solid var(--border); }
+.writer-note { font-size: 12px; color: var(--muted); font-weight: 500; }
+.mine-badge { font-size: 10px; font-weight: 700; color: var(--up); background: var(--up-soft); padding: 2px 6px; border-radius: 999px; }
+.cm-toggle { background: none; border: none; color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; padding: 2px 4px; }
+.cm-wrap { width: 100%; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 7px; }
+.cm-item { font-size: 13px; line-height: 1.45; word-break: break-word; }
+.cm-author { font-weight: 700; margin-right: 6px; }
+.cm-time { font-size: 11px; color: #9aa2ad; margin-left: 6px; }
+.cm-del { background: none; border: none; color: #9ca3af; font-size: 11px; cursor: pointer; margin-left: 4px; }
+.cm-empty { font-size: 12px; color: var(--muted); }
+.cm-form { display: flex; gap: 6px; }
+.cm-form input { flex: 1; min-width: 0; padding: 9px 11px; border: 1px solid #d1d6db; border-radius: 10px; font-size: 13px; font-family: inherit; }
+.cm-form button, .cm-login { border: none; background: var(--text); color: #fff; font-size: 12px; font-weight: 700; padding: 9px 12px; border-radius: 10px; cursor: pointer; }
+.login-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 13px; border-radius: 12px; font-size: 14px; font-weight: 700; cursor: pointer; border: 1px solid var(--border); }
+.login-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.login-icon { font-weight: 900; }
+.login-kakao { background: #fee500; color: #191919; border-color: #fee500; }
+.login-naver { background: #03c75a; color: #fff; border-color: #03c75a; }
+.login-google { background: #fff; color: #1f1f1f; }
   </style>
 <link rel="manifest" href="/manifest.json">
 <meta name="theme-color" content="#111827">
@@ -232,9 +257,12 @@ button:active {
   <div class="brand" style="display:flex; align-items:center; gap:6px;">
     <img src="/logo.png" alt="원픽리그" style="width:26px; height:26px; border-radius:6px; object-fit:cover;">
     원픽<span>리그</span>
-    <span style="font-size:11px; background:#f3f4f6; color:#4b5563; padding:2px 6px; border-radius:999px; font-weight:600; margin-left:2px;">일간·주간·월간</span>
+    <span style="font-size:11px; background:#f3f4f6; color:#4b5563; padding:2px 6px; border-radius:999px; font-weight:600; margin-left:2px;">오늘의 1등</span>
   </div>
-  <div class="live-badge"><span class="live-dot"></span>LIVE</div>
+  <div style="display:flex; align-items:center; gap:8px;">
+    <div class="live-badge"><span class="live-dot"></span>LIVE</div>
+    <button class="auth-btn" id="authBtn" onclick="onAuthBtn()">로그인</button>
+  </div>
 </header>
     <section class="trophy-banner">
       <div class="trophy-top">
@@ -282,7 +310,7 @@ button:active {
         <button type="button" class="tag-opt" onclick="selectTag('healing', this)">힐링</button>
       </div>
       <form id="storyForm" onsubmit="submitStory(event)">
-        <div class="field"><label>닉네임</label><input type="text" id="authorInput" placeholder="예: 화성직장인" maxlength="16" required /></div>
+        <div class="field"><label>작성자</label><div class="writer-line"><span id="writerName"></span> <span class="writer-note">(고정 닉네임)</span></div></div>
         <div class="field"><label>오늘의 한 줄 사연 (최대 160자)</label><textarea id="storyInput" rows="3" maxlength="160" placeholder="오늘 겪은 썰, 직장/알바 이야기, 꿀팁, 힐링 순간을 가볍게 적어보세요!" required></textarea></div>
         <div class="field">
           <label>사진 첨부 (선택 · 1장)</label>
@@ -298,70 +326,139 @@ button:active {
     </div>
   </div>
   <script>
-    // ▼▼▼ 여기 2줄만 본인 Supabase 값으로 바꿔 넣어주세요 ▼▼▼
+    // ▼ Supabase 연결 정보 (공개용 키라서 화면 코드에 있어도 괜찮음)
     const SUPABASE_URL = 'https://dqwaszjlqmdjbzceypyn.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_LfgYQQHKyIOGVVZvZpqnAA_h8OOXHqf';
-    // ▲▲▲ 여기까지 ▲▲▲
 
-    const db = window.supabase.createClient(SUPABASE_URL.trim(), SUPABASE_KEY.trim());
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+      auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+    });
 
-    // [수정] 사용자가 쓴 글을 화면에 넣기 전에 HTML 특수문자를 바꿔서, 글 속 코드가 실행되지 않게 함
+    // 로그인 버튼 목록. Supabase에서 켜진 것만 누를 수 있게 함 (설정 전에는 "준비 중"으로 보임)
+    const LOGIN_PROVIDERS = [
+      { id: 'kakao', label: '카카오로 시작하기', cls: 'login-kakao', icon: '💬' },
+      { id: 'custom:naver', label: '네이버로 시작하기', cls: 'login-naver', icon: 'N' },
+      { id: 'google', label: '구글로 시작하기', cls: 'login-google', icon: 'G' }
+    ];
+
     function escapeHtml(v) {
       return String(v ?? '')
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
-    // [수정] 사진 주소는 내 Supabase 저장소 주소일 때만 보여줌
     function safeImageUrl(u) {
       if (!u) return '';
-      try {
-        const url = new URL(u);
-        return url.origin === new URL(SUPABASE_URL).origin ? url.href : '';
-      } catch (e) { return ''; }
+      try { const url = new URL(u); return url.origin === new URL(SUPABASE_URL).origin ? url.href : ''; } catch (e) { return ''; }
     }
 
-    // [수정] 마감 기준을 방문자 기기 시간대가 아니라 한국 시간(KST) 자정으로 통일
+    // 마감 기준: 한국 시간(KST) 자정
     const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
     function kstNow() { return new Date(Date.now() + KST_OFFSET_MS); }
-    function todayStr() { const d = kstNow(); return `${d.getUTCFullYear()}-${d.getUTCMonth()+1}-${d.getUTCDate()}`; }
     function msUntilKstMidnight() {
       const d = kstNow();
       const next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
       return Math.max(0, next - d.getTime());
     }
 
-    // 방문자별 고유 기기 ID 생성 (없으면 새로 만들어 브라우저에 저장)
-    function getDeviceId() {
-      let id = localStorage.getItem('ww_device_id');
-      if (!id) {
-        id = (crypto.randomUUID ? 'dev_' + crypto.randomUUID() : 'dev_' + Math.random().toString(36).slice(2) + Date.now().toString(36));
-        localStorage.setItem('ww_device_id', id);
+    // ─── 로그인 상태 ───
+    // me.user: 로그인한 계정, me.nickname: 고정 닉네임, me.postedToday: 오늘 글 썼는지 (서버가 알려줌)
+    const me = { user: null, nickname: null, postedToday: false, isAdmin: false };
+    let voteMap = {};
+
+    async function refreshMe() {
+      const { data: { session } } = await db.auth.getSession();
+      me.user = session ? session.user : null;
+      if (me.user) {
+        const { data, error } = await db.rpc('my_status');
+        if (!error && data) { me.nickname = data.nickname; me.postedToday = !!data.posted_today; me.isAdmin = !!data.is_admin; }
+        const { data: votes } = await db.rpc('my_votes');
+        voteMap = {}; (votes || []).forEach(v => { voteMap[v.story_id] = v.vote_type; });
+      } else {
+        me.nickname = null; me.postedToday = false; me.isAdmin = false; voteMap = {};
       }
-      return id;
+      updateAuthUi(); updateFab();
+      if (me.user && !me.nickname) openNicknameModal();
     }
-    const DEVICE_ID = getDeviceId();
 
-    // [수정] ?admin=비밀번호 로 들어오면 비밀번호를 이 탭에만 기억하고 주소창에서는 지움 (방문 기록에 남지 않게)
-    (function captureAdminKey() {
-      const params = new URLSearchParams(location.search);
-      const k = params.get('admin');
-      if (k) {
-        sessionStorage.setItem('ww_admin_key', k);
-        params.delete('admin');
-        const qs = params.toString();
-        history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
-      }
-    })();
-    const ADMIN_KEY = sessionStorage.getItem('ww_admin_key') || '';
-    const IS_ADMIN = ADMIN_KEY.length > 0;
+    function updateAuthUi() {
+      const btn = document.getElementById('authBtn');
+      if (!me.user) { btn.textContent = '로그인'; btn.classList.remove('logged-in'); }
+      else { btn.textContent = me.nickname ? me.nickname : '닉네임 정하기'; btn.classList.add('logged-in'); }
+      document.getElementById('writerName').textContent = me.nickname || '';
+    }
+    function onAuthBtn() {
+      if (!me.user) return openLoginModal();
+      if (!me.nickname) return openNicknameModal();
+      if (confirm(`${me.nickname} 계정에서 로그아웃할까요?`)) db.auth.signOut();
+    }
 
+    // 로그인이 필요한 행동 앞에서 확인. 닉네임까지 필요하면 needNickname = true
+    function requireLogin(needNickname) {
+      if (!me.user) { openLoginModal(); return false; }
+      if (needNickname && !me.nickname) { openNicknameModal(); return false; }
+      return true;
+    }
+
+    let enabledProviders = null;
+    async function loadEnabledProviders() {
+      if (enabledProviders) return enabledProviders;
+      try {
+        const r = await fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_KEY } });
+        const s = await r.json();
+        enabledProviders = s.external || {};
+      } catch (e) { enabledProviders = {}; }
+      return enabledProviders;
+    }
+    async function openLoginModal() {
+      document.getElementById('loginModal').classList.add('open');
+      const ext = await loadEnabledProviders();
+      document.getElementById('loginButtons').innerHTML = LOGIN_PROVIDERS.map(p => {
+        // 네이버처럼 직접 추가한 로그인은 설정 목록에 안 나올 수 있어서, 목록에 없으면 일단 눌러볼 수 있게 둠
+        const known = Object.prototype.hasOwnProperty.call(ext, p.id);
+        const on = known ? !!ext[p.id] : p.id.startsWith('custom:');
+        return `<button class="login-btn ${p.cls}" ${on ? '' : 'disabled'} onclick="signIn('${p.id}')">
+          <span class="login-icon">${p.icon}</span>${p.label}${on ? '' : ' (준비 중)'}</button>`;
+      }).join('');
+    }
+    function closeLoginModal() { document.getElementById('loginModal').classList.remove('open'); }
+    async function signIn(provider) {
+      const { error } = await db.auth.signInWithOAuth({ provider, options: { redirectTo: location.origin + location.pathname } });
+      if (error) showToast('로그인을 시작하지 못했어요: ' + error.message);
+    }
+
+    function openNicknameModal() {
+      closeLoginModal();
+      document.getElementById('nicknameModal').classList.add('open');
+      setTimeout(() => document.getElementById('nicknameInput').focus(), 50);
+    }
+    function closeNicknameModal() { document.getElementById('nicknameModal').classList.remove('open'); }
+    async function saveNickname(e) {
+      e.preventDefault();
+      const nick = document.getElementById('nicknameInput').value.trim();
+      if (!/^[가-힣A-Za-z0-9_]{2,12}$/.test(nick)) return showToast('2~12자, 한글·영문·숫자·_ 만 쓸 수 있어요.');
+      if (!confirm(`"${nick}"(으)로 정할까요? 한 번 정하면 바꿀 수 없어요.`)) return;
+      const btn = document.getElementById('nicknameSave'); btn.disabled = true;
+      try {
+        const { data, error } = await db.rpc('set_nickname', { p_nickname: nick });
+        if (error) return showToast('저장 오류: ' + error.message);
+        if (!data.ok) {
+          const msg = { nickname_taken: '이미 누가 쓰고 있는 닉네임이에요.', bad_nickname: '2~12자, 한글·영문·숫자·_ 만 쓸 수 있어요.', already_set: '이미 닉네임이 정해져 있어요.' }[data.reason] || '저장하지 못했어요.';
+          showToast(msg);
+          if (data.reason === 'already_set') { closeNicknameModal(); refreshMe(); }
+          return;
+        }
+        closeNicknameModal(); showToast(`반가워요, ${data.nickname}님!`); refreshMe();
+      } finally { btn.disabled = false; }
+    }
+
+    // ─── 글 목록 ───
     async function deleteStory(id) {
+      if (!me.isAdmin) return;
       if (!confirm('정말 이 사연을 삭제할까요?')) return;
-      const { data, error } = await db.rpc('delete_story', { p_story_id: id, p_admin_key: ADMIN_KEY });
+      const { data, error } = await db.rpc('admin_delete_story', { p_story_id: id });
       if (error) return showToast('삭제 오류: ' + error.message);
-      if (!data || !data.ok) return showToast('관리자 비밀번호가 맞지 않습니다.');
-      showToast('삭제했습니다.');
-      fetchStories();
+      if (!data || !data.ok) return showToast('삭제하지 못했어요.');
+      showToast('삭제했습니다.'); fetchStories();
     }
 
     const TAG_META = {
@@ -371,13 +468,14 @@ button:active {
       healing: { label: '힐링', cls: 'tag-healing' }
     };
     let stories = [], currentFilter = 'all', selectedTag = 'story', pendingBlob = null;
-    const voteMap = JSON.parse(localStorage.getItem('wwt_votes_live') || '{}');
+    let commentCounts = {}, commentsCache = {}, myCommentIds = {};
+    const openComments = new Set();
 
-    function hasPostedToday() { return localStorage.getItem('wwt_posted_live') === todayStr(); }
     function updateFab() {
       const fab = document.getElementById('writeFab');
-      fab.textContent = hasPostedToday() ? '✓ 오늘의 하루 참여 완료 (내일 다시 도전!)' : '+ 내 하루 올리고 1등 도전하기';
-      fab.classList.toggle('done', hasPostedToday());
+      const done = !!(me.user && me.postedToday);
+      fab.textContent = !me.user ? '+ 로그인하고 1등 도전하기' : done ? '✓ 오늘의 하루 참여 완료 (내일 다시 도전!)' : '+ 내 하루 올리고 1등 도전하기';
+      fab.classList.toggle('done', done);
     }
     function formatAgo(iso) {
       const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
@@ -385,10 +483,21 @@ button:active {
       const h = Math.floor(m / 60); return h < 24 ? `${h}시간 전` : `${Math.floor(h/24)}일 전`;
     }
     async function fetchStories() {
-      // [수정] 신고로 숨김 처리된 글(is_hidden = true)은 목록에서 뺌
-      const { data, error } = await db.from('stories').select('*').not('is_hidden', 'is', true).order('created_at', { ascending: false });
+      const { data, error } = await db.from('stories')
+        .select('id, tag, author, text, image_url, ups, downs, created_at, is_hidden, user_id')
+        .not('is_hidden', 'is', true).order('created_at', { ascending: false });
       if (error) { document.getElementById('storyList').innerHTML = `<div class="empty">오류: ${escapeHtml(error.message)}</div>`; return; }
-      stories = data || []; render();
+      stories = data || [];
+      await fetchCommentCounts();
+      render();
+    }
+    async function fetchCommentCounts() {
+      commentCounts = {};
+      const ids = stories.map(s => s.id);
+      if (!ids.length) return;
+      const { data, error } = await db.from('comments').select('story_id').in('story_id', ids);
+      if (error) return; // 댓글 표가 아직 없으면 그냥 0으로 둠
+      (data || []).forEach(c => { commentCounts[c.story_id] = (commentCounts[c.story_id] || 0) + 1; });
     }
     function setFilter(f, el) { currentFilter = f; document.querySelectorAll('.chip').forEach(c => c.classList.remove('active')); el.classList.add('active'); render(); }
     function selectTag(t, el) { selectedTag = t; document.querySelectorAll('.tag-opt').forEach(b => b.classList.remove('selected')); el.classList.add('selected'); }
@@ -414,50 +523,43 @@ button:active {
     function clearPhoto() { pendingBlob = null; document.getElementById('photoInput').value = ''; document.getElementById('previewWrap').classList.remove('show'); }
 
     async function castVote(id, type) {
+      if (!requireLogin(false)) return;
       if (voteMap[id]) return showToast('이미 이 사연에 투표하셨습니다!');
-      const { data, error } = await db.rpc('cast_vote', { p_story_id: id, p_device_id: DEVICE_ID, p_vote_type: type });
+      const { data, error } = await db.rpc('vote_story', { p_story_id: id, p_vote_type: type });
       if (error) return showToast('투표 중 오류가 발생했습니다: ' + error.message);
-      if (data && !data.ok && data.reason === 'already_voted') {
-        voteMap[id] = voteMap[id] || 'voted';
-        localStorage.setItem('wwt_votes_live', JSON.stringify(voteMap));
-        return showToast('이미 이 사연에 투표하셨습니다!');
+      if (data && !data.ok) {
+        if (data.reason === 'already_voted') { voteMap[id] = voteMap[id] || 'voted'; return showToast('이미 이 사연에 투표하셨습니다!'); }
+        if (data.reason === 'own_story') return showToast('내 사연에는 투표할 수 없어요.');
+        return showToast('투표하지 못했어요.');
       }
       voteMap[id] = type;
-      localStorage.setItem('wwt_votes_live', JSON.stringify(voteMap));
       fetchStories();
     }
 
     async function submitStory(e) {
       e.preventDefault();
-      if (hasPostedToday()) return showToast('하루에 1번만 올릴 수 있어요!');
-      const author = document.getElementById('authorInput').value.trim(), text = document.getElementById('storyInput').value.trim();
-      if (!author || !text) return showToast('닉네임과 사연을 적어 주세요.');
+      if (!requireLogin(true)) return;
+      if (me.postedToday) return showToast('하루에 1번만 올릴 수 있어요!');
+      const text = document.getElementById('storyInput').value.trim();
+      if (!text) return showToast('사연을 적어 주세요.');
       if (!TAG_META[selectedTag]) selectedTag = 'story';
       const btn = document.getElementById('submitBtn'); btn.disabled = true; btn.textContent = '올리는 중...';
       try {
         let image_url = '';
         if (pendingBlob) {
-          // [수정] 같은 시각에 두 명이 올려도 파일 이름이 겹치지 않게 무작위 문자를 붙임
-          const name = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}.jpg`;
+          const name = `${me.user.id}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.jpg`;
           const { error: uErr } = await db.storage.from('story-images').upload(name, pendingBlob, { contentType: 'image/jpeg' });
           if (uErr) showToast('사진은 올리지 못했어요. 글만 올릴게요.');
           else image_url = db.storage.from('story-images').getPublicUrl(name).data.publicUrl;
         }
-        // [수정] 서버 함수 submit_story가 있으면 그걸로 올림 (하루 1글을 서버에서 막음).
-        //        아직 Supabase에 없으면 예전처럼 바로 저장 → SQL을 적용하기 전에도 사이트가 그대로 동작
-        let { data, error } = await db.rpc('submit_story', {
-          p_device_id: DEVICE_ID, p_tag: selectedTag, p_author: author, p_text: text, p_image_url: image_url
-        });
-        if (error && (error.code === 'PGRST202' || /submit_story/.test(error.message || ''))) {
-          ({ error } = await db.from('stories').insert([{ tag: selectedTag, author, text, image_url, ups: 1, downs: 0 }]));
-          data = { ok: !error };
-        }
+        const { data, error } = await db.rpc('submit_post', { p_tag: selectedTag, p_text: text, p_image_url: image_url });
         if (error) return showToast('등록 실패: ' + error.message);
         if (data && !data.ok) {
-          if (data.reason === 'already_posted') { localStorage.setItem('wwt_posted_live', todayStr()); updateFab(); closeModal(); }
-          return showToast(data.reason === 'already_posted' ? '오늘은 이미 올리셨어요!' : '등록하지 못했어요.');
+          if (data.reason === 'already_posted') { me.postedToday = true; updateFab(); closeModal(); return showToast('오늘은 이미 올리셨어요!'); }
+          if (data.reason === 'no_nickname') { closeModal(); return openNicknameModal(); }
+          return showToast('등록하지 못했어요.');
         }
-        localStorage.setItem('wwt_posted_live', todayStr());
+        me.postedToday = true;
         document.getElementById('storyForm').reset(); clearPhoto(); closeModal(); updateFab(); fetchStories();
         showToast('사연이 올라갔어요!');
       } finally {
@@ -465,36 +567,98 @@ button:active {
       }
     }
 
-    // [수정] 카드 HTML: 글·닉네임은 escapeHtml 처리, 관리자 삭제 버튼은 한 번만, 닫는 태그 중복 제거
+    // ─── 댓글 ───
+    async function toggleComments(id) {
+      if (openComments.has(id)) { openComments.delete(id); render(); return; }
+      openComments.add(id);
+      await loadComments(id);
+    }
+    async function loadComments(id) {
+      const { data, error } = await db.from('comments').select('id, author, body, created_at').eq('story_id', id).order('created_at', { ascending: true });
+      if (error) { showToast('댓글을 불러오지 못했어요.'); return; }
+      commentsCache[id] = data || [];
+      commentCounts[id] = commentsCache[id].length;
+      myCommentIds[id] = new Set();
+      if (me.user) {
+        const { data: mine } = await db.rpc('my_comment_ids', { p_story_id: id });
+        (mine || []).forEach(x => myCommentIds[id].add(Number(x)));
+      }
+      render();
+    }
+    async function submitComment(e, id) {
+      e.preventDefault();
+      if (!requireLogin(true)) return;
+      const input = document.getElementById('cmInput-' + id);
+      const body = input.value.trim();
+      if (!body) return;
+      input.disabled = true;
+      const { data, error } = await db.rpc('add_comment', { p_story_id: id, p_body: body });
+      input.disabled = false;
+      if (error) return showToast('댓글 오류: ' + error.message);
+      if (!data.ok) return showToast(data.reason === 'bad_length' ? '댓글은 200자까지 쓸 수 있어요.' : '댓글을 달지 못했어요.');
+      await loadComments(id);
+    }
+    async function removeComment(storyId, commentId) {
+      if (!confirm('이 댓글을 지울까요?')) return;
+      const { data, error } = await db.rpc('delete_comment', { p_comment_id: commentId });
+      if (error || !data || !data.ok) return showToast('댓글을 지우지 못했어요.');
+      await loadComments(storyId);
+    }
+    function commentsHtml(id) {
+      if (!openComments.has(id)) return '';
+      const list = commentsCache[id] || [];
+      const mine = myCommentIds[id] || new Set();
+      const items = list.length ? list.map(c => `<div class="cm-item">
+          <span class="cm-author">${escapeHtml(c.author)}</span>
+          <span class="cm-body">${escapeHtml(c.body)}</span>
+          <span class="cm-time">${formatAgo(c.created_at)}</span>
+          ${(mine.has(Number(c.id)) || me.isAdmin) ? `<button class="cm-del" onclick="removeComment(${id}, ${Number(c.id)})">삭제</button>` : ''}
+        </div>`).join('') : '<div class="cm-empty">첫 댓글을 남겨 보세요.</div>';
+      const form = me.user && me.nickname
+        ? `<form class="cm-form" onsubmit="submitComment(event, ${id})"><input id="cmInput-${id}" maxlength="200" placeholder="${escapeHtml(me.nickname)}(으)로 댓글 달기" /><button type="submit">등록</button></form>`
+        : `<button class="cm-login" onclick="requireLogin(true)">로그인하고 댓글 달기</button>`;
+      return `<div class="cm-wrap">${items}${form}</div>`;
+    }
+
     function cardHtml(s, idx) {
       const m = TAG_META[s.tag] || TAG_META.story, my = voteMap[s.id];
       const ups = Number(s.ups) || 0, downs = Number(s.downs) || 0, sc = ups - downs;
       const first = idx === 0 && currentFilter === 'all';
       const id = Number(s.id);
       const img = safeImageUrl(s.image_url);
+      const isMine = me.user && s.user_id === me.user.id;
+      const cc = commentCounts[id] || 0;
       return `<article class="card ${first ? 'first-place' : ''}">
-        <div class="rank-col">${first ? '<div class="crown">👑</div>' : ''}<div class="rank-num">${idx + 1}</div></div>
-        <div class="content">
-          <div class="meta"><span class="tag-badge ${m.cls}">${m.label}</span><span class="author">${escapeHtml(s.author)}</span></div>
-          <p class="story">${escapeHtml(s.text)}</p>
-          ${img ? `<img class="story-img" src="${escapeHtml(img)}" alt="사진" loading="lazy"/>` : ''}
-          <div class="card-foot"><span class="time">${formatAgo(s.created_at)}</span><span class="score-pill">총점 ${sc > 0 ? '+' + sc : sc}</span></div>
+        <div class="card-main">
+          <div class="rank-col">${first ? '<div class="crown">👑</div>' : ''}<div class="rank-num">${idx + 1}</div></div>
+          <div class="content">
+            <div class="meta"><span class="tag-badge ${m.cls}">${m.label}</span><span class="author">${escapeHtml(s.author)}</span>${isMine ? '<span class="mine-badge">내 글</span>' : ''}</div>
+            <p class="story">${escapeHtml(s.text)}</p>
+            ${img ? `<img class="story-img" src="${escapeHtml(img)}" alt="사진" loading="lazy"/>` : ''}
+            <div class="card-foot"><span class="time">${formatAgo(s.created_at)}</span>
+              <button class="cm-toggle" onclick="toggleComments(${id})">💬 댓글 ${cc}</button>
+              <span class="score-pill">총점 ${sc > 0 ? '+' + sc : sc}</span></div>
+          </div>
+          <div class="vote-group">
+            <button class="vote-btn up ${my === 'up' ? 'voted' : ''}" onclick="castVote(${id},'up')">▲ ${ups}</button>
+            <button class="vote-btn down ${my === 'down' ? 'voted' : ''}" onclick="castVote(${id},'down')">▼ ${downs}</button>
+            <button class="report-btn" onclick="reportStory(${id})">신고</button>
+            ${me.isAdmin ? `<button onclick="deleteStory(${id})" style="padding:4px 8px;background:#ef4444;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:12px;">삭제</button>` : ''}
+          </div>
         </div>
-        <div class="vote-group">
-          <button class="vote-btn up ${my === 'up' ? 'voted' : ''}" onclick="castVote(${id},'up')">▲ ${ups}</button>
-          <button class="vote-btn down ${my === 'down' ? 'voted' : ''}" onclick="castVote(${id},'down')">▼ ${downs}</button>
-          <button class="report-btn" onclick="reportStory(${id})">신고</button>
-          ${IS_ADMIN ? `<button onclick="deleteStory(${id})" style="padding:4px 8px;background:#ef4444;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:12px;">삭제</button>` : ''}
-        </div>
+        ${commentsHtml(id)}
       </article>`;
     }
 
-    // [수정] 현재 1위 배너 갱신을 render 안에 바로 넣음 (예전엔 render를 나중에 덮어쓰는 방식)
     function render() {
+      // 입력 중인 댓글은 다시 그릴 때 지워지지 않게 잠시 보관
+      const drafts = {};
+      document.querySelectorAll('.cm-form input').forEach(i => { if (i.value) drafts[i.id] = i.value; });
       const sorted = [...stories].sort((a, b) => ((b.ups || 0) - (b.downs || 0)) - ((a.ups || 0) - (a.downs || 0)));
       const list = currentFilter === 'all' ? sorted : sorted.filter(s => s.tag === currentFilter);
       document.getElementById('postCount').textContent = `총 ${list.length}개 사연`;
       document.getElementById('storyList').innerHTML = list.length ? list.map(cardHtml).join('') : `<div class="empty">아직 사연이 없어요.</div>`;
+      Object.entries(drafts).forEach(([k, v]) => { const el = document.getElementById(k); if (el) el.value = v; });
 
       const banner = document.getElementById('topWinnerBanner');
       const textEl = document.getElementById('topWinnerText');
@@ -512,21 +676,18 @@ button:active {
     function updateTimer() {
       const d = msUntilKstMidnight();
       document.getElementById('countdown').textContent = `마감 ${String(Math.floor(d/3600000)).padStart(2,'0')}:${String(Math.floor((d%3600000)/60000)).padStart(2,'0')}:${String(Math.floor((d%60000)/1000)).padStart(2,'0')}`;
-      // 자정이 지나면 참여 버튼 상태를 새 날짜 기준으로 다시 계산
-      if (d < 1000) setTimeout(() => { updateFab(); fetchStories(); }, 1500);
+      if (d < 1000) setTimeout(() => { refreshMe(); fetchStories(); }, 1500);
     }
-    function openModal() { if (hasPostedToday()) return showToast('오늘은 이미 올리셨어요!'); document.getElementById('modalBg').classList.add('open'); }
+    function openModal() {
+      if (!requireLogin(true)) return;
+      if (me.postedToday) return showToast('오늘은 이미 올리셨어요!');
+      document.getElementById('modalBg').classList.add('open');
+    }
     function closeModal() { document.getElementById('modalBg').classList.remove('open'); }
 
-    // 앱 스타일 토스트 메시지
     function showToast(msg) {
       let el = document.getElementById('appToast');
-      if (!el) {
-        el = document.createElement('div');
-        el.id = 'appToast';
-        el.className = 'toast';
-        document.body.appendChild(el);
-      }
+      if (!el) { el = document.createElement('div'); el.id = 'appToast'; el.className = 'toast'; document.body.appendChild(el); }
       el.textContent = msg;
       el.classList.add('show');
       clearTimeout(window._toastTimer);
@@ -534,24 +695,22 @@ button:active {
     }
 
     let _targetReportId = null;
-    function reportStory(id) { _targetReportId = id; document.getElementById('reportModal').classList.add('open'); }
+    function reportStory(id) { if (!requireLogin(false)) return; _targetReportId = id; document.getElementById('reportModal').classList.add('open'); }
     function closeReportModal() { document.getElementById('reportModal').classList.remove('open'); _targetReportId = null; }
     async function submitReport(reason) {
       if (!_targetReportId) return;
       const id = _targetReportId;
       closeReportModal();
-      const { data, error } = await db.rpc('report_story', { p_story_id: id, p_device_id: DEVICE_ID, p_reason: reason });
+      const { data, error } = await db.rpc('report_post', { p_story_id: id, p_reason: reason });
       if (error) return showToast('신고 오류: ' + error.message);
-      if (!data || !data.ok) return showToast('이미 신고하신 사연입니다.');
+      if (!data || !data.ok) return showToast(data && data.reason === 'already_reported' ? '이미 신고하신 사연입니다.' : '신고하지 못했어요.');
       if (data.hidden) { showToast('신고가 누적되어 숨김 처리되었습니다.'); fetchStories(); }
       else showToast('신고가 접수되었습니다.');
     }
 
-    // [수정] 명예의 전당: alert 대신 앱 안의 팝업으로 보여주고, 글은 escapeHtml 처리
-    //        (서버 예약 작업이 없을 때를 대비해 열 때 sync_yesterday_winner도 그대로 호출)
     async function openHallOfFame() {
       await db.rpc('sync_yesterday_winner');
-      const { data, error } = await db.from('hall_of_fame').select('*').order('win_date', { ascending: false }).limit(5);
+      const { data, error } = await db.from('hall_of_fame').select('win_date, author, score, text').order('win_date', { ascending: false }).limit(5);
       if (error) return showToast('불러오기 오류: ' + error.message);
       if (!data || data.length === 0) return showToast('아직 기록된 명예의 전당 1위가 없어요!');
       document.getElementById('hofList').innerHTML = data.map(r => {
@@ -565,7 +724,23 @@ button:active {
     }
     function closeHallOfFame() { document.getElementById('hofModal').classList.remove('open'); }
 
-    updateFab(); fetchStories(); updateTimer(); setInterval(updateTimer, 1000);
+    // 로그인 후 돌아왔을 때 주소창의 오류 표시를 안내로 바꿈
+    (function showAuthErrorFromUrl() {
+      const p = new URLSearchParams(location.search + '&' + location.hash.replace(/^#/, ''));
+      if (p.get('error')) {
+        showToast('로그인하지 못했어요. 다시 시도해 주세요.');
+        history.replaceState(null, '', location.pathname);
+      }
+    })();
+
+    db.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
+        if (event === 'SIGNED_IN') closeLoginModal();
+        setTimeout(() => { refreshMe().then(fetchStories); }, 0);
+      }
+    });
+
+    updateFab(); refreshMe().then(fetchStories); updateTimer(); setInterval(updateTimer, 1000);
 
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -602,6 +777,29 @@ button:active {
     <div style="font-size:16px; font-weight:800; margin-bottom:14px;">👑 명예의 전당</div>
     <div id="hofList" style="display:flex; flex-direction:column; gap:8px;"></div>
     <button onclick="closeHallOfFame()" style="width:100%; padding:11px; border:none; border-radius:12px; background:#f3f4f6; color:#4b5563; font-weight:600; font-size:14px; margin-top:12px; cursor:pointer;">닫기</button>
+  </div>
+</div>
+<!-- [추가] 로그인 팝업 -->
+<div class="modal-bg" id="loginModal" onclick="if(event.target.id==='loginModal') closeLoginModal()" style="z-index:2100;">
+  <div style="background:#fff; width:100%; max-width:420px; border-radius:20px; padding:22px 20px; margin:auto;">
+    <div style="font-size:17px; font-weight:800; margin-bottom:6px;">로그인하고 1등에 도전하세요</div>
+    <div style="font-size:13px; color:#6b7280; margin-bottom:16px; line-height:1.5;">글쓰기, 투표, 댓글은 로그인한 분만 할 수 있어요.<br/>처음 한 번 닉네임을 정하면 계속 그 이름으로 활동해요.</div>
+    <div id="loginButtons" style="display:flex; flex-direction:column; gap:8px;"></div>
+    <button onclick="closeLoginModal()" style="width:100%; padding:11px; border:none; border-radius:12px; background:#f3f4f6; color:#4b5563; font-weight:600; font-size:14px; margin-top:12px; cursor:pointer;">닫기</button>
+  </div>
+</div>
+<!-- [추가] 닉네임 정하기 팝업 (계정당 한 번) -->
+<div class="modal-bg" id="nicknameModal" style="z-index:2200;">
+  <div style="background:#fff; width:100%; max-width:420px; border-radius:20px; padding:22px 20px; margin:auto;">
+    <div style="font-size:17px; font-weight:800; margin-bottom:6px;">닉네임을 정해 주세요</div>
+    <div style="font-size:13px; color:#6b7280; margin-bottom:14px; line-height:1.5;">한 번 정하면 바꿀 수 없어요. 1등이 되면 이 닉네임으로 명예의 전당에 올라가요.</div>
+    <form onsubmit="saveNickname(event)">
+      <input id="nicknameInput" maxlength="12" placeholder="2~12자 (한글·영문·숫자·_)" style="width:100%; padding:12px; border:1px solid #d1d6db; border-radius:12px; font-size:15px; font-family:inherit;" />
+      <div style="display:flex; gap:8px; margin-top:12px;">
+        <button type="button" onclick="closeNicknameModal()" style="flex:1; padding:12px; border:1px solid #d1d6db; background:#fff; border-radius:12px; font-weight:700; cursor:pointer;">나중에</button>
+        <button type="submit" id="nicknameSave" style="flex:2; padding:12px; border:none; background:#3182f6; color:#fff; border-radius:12px; font-weight:800; cursor:pointer;">이 닉네임으로 정하기</button>
+      </div>
+    </form>
   </div>
 </div>
 </body>
