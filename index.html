@@ -629,7 +629,7 @@ button:active {
       const list = commentsCache[id] || [];
       const mine = myCommentIds[id] || new Set();
       const items = list.length ? list.map(c => `<div class="cm-item">
-          <span class="cm-author">${escapeHtml(c.author)}</span>
+          <span class="cm-author">${escapeHtml(c.author)}${typeof levelBadge === 'function' ? levelBadge(c.author) : ''}</span>
           <span class="cm-body">${escapeHtml(c.body)}</span>
           <span class="cm-time">${formatAgo(c.created_at)}</span>
           ${(mine.has(Number(c.id)) || me.isAdmin) ? `<button class="cm-del" onclick="removeComment(${id}, ${Number(c.id)})">삭제</button>` : ''}
@@ -653,7 +653,7 @@ button:active {
         <div class="card-main">
           <div class="rank-col">${first ? '<div class="crown">👑</div>' : ''}<div class="rank-num">${idx + 1}</div></div>
           <div class="content">
-            <div class="meta"><span class="tag-badge ${m.cls}">${m.label}</span><span class="author">${escapeHtml(s.author)}</span>${isMine ? '<span class="mine-badge">내 글</span>' : ''}</div>
+            <div class="meta"><span class="tag-badge ${m.cls}">${m.label}</span><span class="author">${escapeHtml(s.author)}</span>${(s.user_id && typeof levelBadge === 'function') ? levelBadge(s.author) : ''}${isMine ? '<span class="mine-badge">내 글</span>' : ''}</div>
             <p class="story">${escapeHtml(s.text)}</p>
             ${img ? `<img class="story-img" src="${escapeHtml(img)}" alt="사진" loading="lazy"/>` : ''}
             <div class="card-foot"><span class="time">${formatAgo(s.created_at)}</span>
@@ -859,6 +859,8 @@ button:active {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
   </script>
+  <!-- 활동 레벨 (글 · 댓글 · 투표 점수) -->
+  <script src="/levels.js"></script>
 <nav class="bottom-nav">
   <button class="active" onclick="window.scrollTo({top:0,behavior:'smooth'})">
     <span>🏆</span><span>랭킹</span>
