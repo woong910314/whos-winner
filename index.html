@@ -391,6 +391,8 @@ button:active {
     });
 
     // 로그인 버튼 목록. Supabase에서 켜진 것만 누를 수 있게 함 (설정 전에는 "준비 중"으로 보임)
+    // 네이버 키를 Supabase에 넣은 뒤 true로 바꾸면 네이버 버튼이 켜짐 (그 전에는 "준비 중"으로 보임)
+    const CUSTOM_LOGIN_READY = { 'custom:naver': false };
     const LOGIN_PROVIDERS = [
       { id: 'kakao', label: '카카오로 시작하기', cls: 'login-kakao', icon: '💬' },
       { id: 'custom:naver', label: '네이버로 시작하기', cls: 'login-naver', icon: 'N' },
@@ -474,9 +476,9 @@ button:active {
       document.getElementById('loginModal').classList.add('open');
       const ext = await loadEnabledProviders();
       document.getElementById('loginButtons').innerHTML = LOGIN_PROVIDERS.map(p => {
-        // 네이버처럼 직접 추가한 로그인은 설정 목록에 안 나올 수 있어서, 목록에 없으면 일단 눌러볼 수 있게 둠
+        // 네이버처럼 직접 추가한 로그인은 설정 목록에 안 나올 수 있어서, 아래 CUSTOM_LOGIN_READY로 켜고 끔
         const known = Object.prototype.hasOwnProperty.call(ext, p.id);
-        const on = known ? !!ext[p.id] : p.id.startsWith('custom:');
+        const on = known ? !!ext[p.id] : !!CUSTOM_LOGIN_READY[p.id];
         return `<button class="login-btn ${p.cls}" ${on ? '' : 'disabled'} onclick="signIn('${p.id}')">
           <span class="login-icon">${p.icon}</span>${p.label}${on ? '' : ' (준비 중)'}</button>`;
       }).join('');
